@@ -13,7 +13,8 @@ Setup:
 Sources are pluggable: add a function to SOURCES that returns a list of
 dicts with keys: id, year, title, yard, url.
 """
-import argparse, json, os, re, sys
+import argparse, datetime, json, os, re, sys
+from html import escape
 from pathlib import Path
 
 import requests
@@ -214,6 +215,80 @@ def push(title, body, url=None):
 
 
 # ---------------------------------------------------------------- main
+SITE_DIR = Path(__file__).with_name("docs")
+
+PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>VW Yard Finder</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="VW Yards">
+<style>
+:root{--bg:#f4f4f2;--card:#fff;--fg:#1b1b1b;--mut:#6b6b6b;--acc:#1d6fd8;--line:#e2e2de}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1114;--card:#1a1d22;--fg:#ececec;--mut:#9aa0a8;--acc:#6aa6ff;--line:#2a2e35}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 -apple-system,system-ui,Segoe UI,Roboto,sans-serif;
+padding:env(safe-area-inset-top) 14px calc(env(safe-area-inset-bottom) + 24px)}
+header{padding:18px 2px 8px}h1{margin:0;font-size:22px}
+.meta{color:var(--mut);font-size:13px;margin-top:4px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;margin:12px 0;overflow:hidden}
+h2{margin:0;padding:12px 14px;font-size:16px;border-bottom:1px solid var(--line)}
+h2 span{color:var(--mut);font-weight:400;font-size:13px}
+a.car{display:block;padding:12px 14px;color:var(--fg);text-decoration:none;border-bottom:1px solid var(--line)}
+a.car:last-child{border-bottom:0}a.car b{color:var(--acc)}
+a.car small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+.new{background:#e8590c;color:#fff;font-size:11px;border-radius:6px;padding:1px 6px;margin-left:6px}
+.empty{color:var(--mut);text-align:center;padding:40px 0}
+</style></head><body>
+<header><h1>VW Yard Finder</h1>
+<div class="meta">__COUNT__ car(s), __YEARS__, within __MILES__ mi of Chicago &middot; updated <span id="u" data-t="__UPDATED__"></span></div></header>
+__BODY__
+<script>var e=document.getElementById('u');e.textContent=new Date(e.dataset.t).toLocaleString([], {dateStyle:'medium',timeStyle:'short'});</script>
+</body></html>
+"""
+
+
+def write_site(vehicles):
+    """Write docs/index.html + docs/inventory.json (served by GitHub Pages)."""
+    SITE_DIR.mkdir(exist_ok=True)
+    inv = SITE_DIR / "inventory.json"
+    try:
+        old = json.loads(inv.read_text()).get("first_seen", {})
+    except Exception:
+        old = {}
+    now = datetime.datetime.now(datetime.timezone.utc)
+    today = now.date().isoformat()
+    first = {v["id"]: old.get(v["id"], today) for v in vehicles}
+    inv.write_text(json.dumps({"updated": now.isoformat(), "first_seen": first,
+                               "vehicles": vehicles}, indent=1))
+
+    def dist(v):
+        try:
+            return float(v["distance"].split()[0])
+        except Exception:
+            return 9999.0
+
+    yards = {}
+    for v in vehicles:
+        yards.setdefault(v["yard"], []).append(v)
+    blocks = []
+    for yard, cars in sorted(yards.items(), key=lambda kv: (min(dist(c) for c in kv[1]), kv[0])):
+        d = min(dist(c) for c in cars)
+        sub = f" &middot; {d:g} mi" if d < 9999 else ""
+        rows = []
+        for c in sorted(cars, key=lambda c: c["year"]):
+            new = ' <span class="new">NEW</span>' if first[c["id"]] == today else ""
+            extra = f"<small>{escape(c['card'][:90])}</small>" if yard == "yard not parsed" else ""
+            rows.append(f'<a class="car" href="{escape(c["url"])}"><b>{escape(c["title"])}</b>{new}'
+                        f'<small>Added {first[c["id"]]}</small>{extra}</a>')
+        blocks.append(f'<section><h2>{escape(yard)}<span>{sub}</span></h2>{"".join(rows)}</section>')
+    body = "".join(blocks) or '<p class="empty">No matching cars right now.</p>'
+    page = (PAGE.replace("__BODY__", body).replace("__COUNT__", str(len(vehicles)))
+            .replace("__YEARS__", f"{YEAR_MIN}-{YEAR_MAX}").replace("__MILES__", str(RADIUS_MI))
+            .replace("__UPDATED__", now.isoformat()))
+    (SITE_DIR / "index.html").write_text(page, encoding="utf-8")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--debug", action="store_true", help="save fetched HTML to ./debug")
@@ -253,6 +328,8 @@ def main():
 
     if vehicles:                  # never save state from a failed/empty run
         save_seen(seen | {v["id"] for v in vehicles})
+    if not errors:                # don't wipe the page after a failed run
+        write_site(vehicles)
     print(f"{len(vehicles)} matching, {len(new)} new.")
     if errors:
         print("Errors:", *errors, sep="\n  ", file=sys.stderr)
