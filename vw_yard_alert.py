@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""
+Alerts you (via ntfy push) when a Volkswagen, 1979-1993, shows up at a
+junkyard within 500 miles of Chicago.
+
+Setup:
+    pip install requests beautifulsoup4
+    export NTFY_TOPIC=pick-a-long-random-string   # subscribe to it in the ntfy app
+    python vw_yard_alert.py --test-push           # confirm your phone gets it
+    python vw_yard_alert.py --debug               # first real run, saves HTML
+    crontab -e  ->  0 */4 * * *  cd /path && NTFY_TOPIC=... python3 vw_yard_alert.py
+
+Sources are pluggable: add a function to SOURCES that returns a list of
+dicts with keys: id, year, title, yard, url.
+"""
+import argparse, json, os, re, sys
+from pathlib import Path
+
+import requests
+from bs4 import BeautifulSoup
+
+ZIP = "60601"          # Chicago
+RADIUS_MI = 500
+MAKE = "Volkswagen"
+YEAR_MIN, YEAR_MAX = 1979, 1993
+MAX_PAGES = 40
+
+STATE_FILE = Path(__file__).with_name("seen.json")
+DEBUG_DIR = Path(__file__).with_name("debug")
+HEADERS = {"User-Agent": "Mozilla/5.0 (junkyard-alert personal script)"}
+ROW52 = "https://row52.com"
+
+
+# ---------------------------------------------------------------- helpers
+def get(url, **kw):
+    r = requests.get(url, headers=HEADERS, timeout=30, **kw)
+    r.raise_for_status()
+    return r
+
+
+def in_range(year):
+    return YEAR_MIN <= year <= YEAR_MAX
+
+
+def dump(name, html, debug):
+    if debug:
+        DEBUG_DIR.mkdir(exist_ok=True)
+        (DEBUG_DIR / name).write_text(html, encoding="utf-8")
+
+
+# ---------------------------------------------------------------- Row52
+def row52_make_id(html):
+    """Find the numeric MakeId for Volkswagen in the search page's <select>."""
+    soup = BeautifulSoup(html, "html.parser")
+    for opt in soup.find_all("option"):
+        if opt.get_text(strip=True).lower() == MAKE.lower() and opt.get("value"):
+            return opt["value"]
+    return None
+
+
+VEH_RE = re.compile(r"\b(19\d{2})\s+" + MAKE + r"\s+([A-Za-z0-9 \-/]+)", re.I)
+
+
+def parse_row52(html):
+    soup = BeautifulSoup(html, "html.parser")
+    out, seen_ids = [], set()
+    for a in soup.find_all("a", href=re.compile(r"/Vehicle", re.I)):
+        node = a
+        # climb to the card/row that holds the whole listing
+        for _ in range(4):
+            if VEH_RE.search(node.get_text(" ", strip=True)):
+                break
+            node = node.parent or node
+        text = node.get_text(" ", strip=True)
+        m = VEH_RE.search(text)
+        if not m:
+            continue
+        href = a["href"]
+        if href in seen_ids:
+            continue
+        seen_ids.add(href)
+        out.append({
+            "id": "row52:" + href,
+            "year": int(m.group(1)),
+            "title": f"{m.group(1)} {MAKE} {m.group(2).strip()[:40]}",
+            "yard": text[:120],
+            "url": href if href.startswith("http") else ROW52 + href,
+        })
+    return out
+
+
+def source_row52(debug=False):
+    home = get(f"{ROW52}/Search/").text
+    dump("row52_search_home.html", home, debug)
+    make_id = row52_make_id(home)
+    if not make_id:
+        raise RuntimeError("Could not find Volkswagen MakeId on Row52 (page layout changed?)")
+    found = []
+    for page in range(1, MAX_PAGES + 1):
+        url = (f"{ROW52}/Search/?YMMorVin=YMM&Year=&ZipCode={ZIP}&Page={page}"
+               f"&ModelId=&MakeId={make_id}&LocationId=&IsVin=false&Distance={RADIUS_MI}")
+        html = get(url).text
+        dump(f"row52_page{page}.html", html, debug)
+        rows = parse_row52(html)
+        if not rows:
+            break
+        found += rows
+    return found
+
+
+SOURCES = {"row52": source_row52}
+
+
+# ---------------------------------------------------------------- state + push
+def load_seen():
+    return set(json.loads(STATE_FILE.read_text())) if STATE_FILE.exists() else None
+
+
+def save_seen(ids):
+    STATE_FILE.write_text(json.dumps(sorted(ids)))
+
+
+def push(title, body, url=None):
+    topic = os.environ.get("NTFY_TOPIC")
+    if not topic:
+        print(f"[no NTFY_TOPIC set] {title}: {body}")
+        return
+    h = {"Title": title.encode("ascii", "ignore").decode(), "Tags": "car"}
+    if url:
+        h["Click"] = url
+    requests.post(f"https://ntfy.sh/{topic}", data=body.encode(), headers=h, timeout=30)
+
+
+# ---------------------------------------------------------------- main
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--debug", action="store_true", help="save fetched HTML to ./debug")
+    ap.add_argument("--test-push", action="store_true")
+    ap.add_argument("--quiet-first-run", action="store_true",
+                    help="record current inventory without notifying (default on first run)")
+    args = ap.parse_args()
+
+    if args.test_push:
+        push("Junkyard alert test", "If you see this, push works.")
+        return
+
+    vehicles, errors = [], []
+    for name, fn in SOURCES.items():
+        try:
+            vehicles += fn(debug=args.debug)
+        except Exception as e:  # one broken source shouldn't kill the run
+            errors.append(f"{name}: {e}")
+
+    vehicles = [v for v in vehicles if in_range(v["year"])]
+    seen = load_seen()
+    first_run = seen is None
+    seen = seen or set()
+    new = [v for v in vehicles if v["id"] not in seen]
+
+    if first_run:
+        print(f"First run: recorded {len(new)} existing vehicles, no alerts sent.")
+    elif len(new) > 5:
+        push(f"{len(new)} new VWs at yards", "\n".join(v["title"] for v in new[:10]), new[0]["url"])
+    else:
+        for v in new:
+            push(f"New VW: {v['title']}", v["yard"], v["url"])
+
+    save_seen(seen | {v["id"] for v in vehicles})
+    print(f"{len(vehicles)} matching, {len(new)} new.")
+    if errors:
+        print("Errors:", *errors, sep="\n  ", file=sys.stderr)
+        if not vehicles:
+            push("Junkyard alert is broken", "; ".join(errors)[:200])
+            sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
