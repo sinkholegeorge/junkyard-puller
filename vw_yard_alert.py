@@ -50,17 +50,36 @@ def dump(name, html, debug):
 
 # ---------------------------------------------------------------- Row52
 def row52_make_id(html):
-    """Find the numeric MakeId for Volkswagen in the search page's <select>."""
+    """Find the numeric MakeId for Volkswagen on the search page."""
     soup = BeautifulSoup(html, "html.parser")
+
+    # 1. normal <select><option value="123">Volkswagen</option>
     for opt in soup.find_all("option"):
         if opt.get_text(strip=True).lower() == MAKE.lower() and opt.get("value"):
             return opt["value"]
-    # fallbacks: value="123">Volkswagen  or  "Id":123,"Name":"Volkswagen"
+
+    # 2. any element with Volkswagen text and a numeric id/value attribute
+    for el in soup.find_all(True):
+        if el.get_text(strip=True).lower() == MAKE.lower():
+            for attr in ("value", "data-value", "data-id", "data-makeid", "id"):
+                v = el.get(attr)
+                if v and str(v).isdigit():
+                    return str(v)
+
+    # 3. regex fallbacks: raw HTML or embedded JSON
     for pat in (r'value=["\'](\d+)["\'][^>]*>\s*Volkswagen\s*<',
-                r'"(?:Id|MakeId|id|value)"\s*:\s*"?(\d+)"?\s*,\s*"(?:Name|Text|text|label|name)"\s*:\s*"Volkswagen"'):
+                r'"(?:Id|MakeId|id|value)"\s*:\s*"?(\d+)"?\s*,\s*"(?:Name|Text|text|label|name)"\s*:\s*"Volkswagen"',
+                r'"(?:Name|Text|text|label|name)"\s*:\s*"Volkswagen"\s*,\s*"(?:Id|MakeId|id|value)"\s*:\s*"?(\d+)"?'):
         m = re.search(pat, html, re.I)
         if m:
             return m.group(1)
+
+    # 4. loose guess: a number near the word Volkswagen (verify it!)
+    m = re.search(r'(\d{1,4})\W{1,40}Volkswagen|Volkswagen\W{1,40}(\d{1,4})', html, re.I)
+    if m:
+        guess = m.group(1) or m.group(2)
+        print(f"WARN MakeId from loose match: {guess} (unverified)", file=sys.stderr)
+        return guess
     return None
 
 
@@ -105,10 +124,11 @@ def source_row52(debug=False):
         title = soup.title.get_text(strip=True) if soup.title else "(no title)"
         selects = [(s_.get("id") or s_.get("name"), len(s_.find_all("option")))
                    for s_ in soup.find_all("select")]
-        body = re.sub(r"\s+", " ", soup.get_text(" ", strip=True))[:300]
+        i = home.lower().find("volkswagen")
+        ctx = re.sub(r"\s+", " ", home[max(0, i - 300): i + 300]) if i >= 0 else ""
         print(f"DIAG status={r.status_code} url={r.url} bytes={len(home)}", file=sys.stderr)
         print(f"DIAG title={title!r} selects={selects}", file=sys.stderr)
-        print(f"DIAG volkswagen_in_html={'volkswagen' in home.lower()} body={body!r}", file=sys.stderr)
+        print(f"DIAG vw_context={ctx!r}", file=sys.stderr)
         raise RuntimeError("Could not find Volkswagen MakeId on Row52 (see DIAG lines)")
     found = []
     for page in range(1, MAX_PAGES + 1):
