@@ -55,6 +55,12 @@ def row52_make_id(html):
     for opt in soup.find_all("option"):
         if opt.get_text(strip=True).lower() == MAKE.lower() and opt.get("value"):
             return opt["value"]
+    # fallbacks: value="123">Volkswagen  or  "Id":123,"Name":"Volkswagen"
+    for pat in (r'value=["\'](\d+)["\'][^>]*>\s*Volkswagen\s*<',
+                r'"(?:Id|MakeId|id|value)"\s*:\s*"?(\d+)"?\s*,\s*"(?:Name|Text|text|label|name)"\s*:\s*"Volkswagen"'):
+        m = re.search(pat, html, re.I)
+        if m:
+            return m.group(1)
     return None
 
 
@@ -90,11 +96,20 @@ def parse_row52(html):
 
 
 def source_row52(debug=False):
-    home = get(f"{ROW52}/Search/").text
+    r = get(f"{ROW52}/Search/")
+    home = r.text
     dump("row52_search_home.html", home, debug)
     make_id = row52_make_id(home)
     if not make_id:
-        raise RuntimeError("Could not find Volkswagen MakeId on Row52 (page layout changed?)")
+        soup = BeautifulSoup(home, "html.parser")
+        title = soup.title.get_text(strip=True) if soup.title else "(no title)"
+        selects = [(s_.get("id") or s_.get("name"), len(s_.find_all("option")))
+                   for s_ in soup.find_all("select")]
+        body = re.sub(r"\s+", " ", soup.get_text(" ", strip=True))[:300]
+        print(f"DIAG status={r.status_code} url={r.url} bytes={len(home)}", file=sys.stderr)
+        print(f"DIAG title={title!r} selects={selects}", file=sys.stderr)
+        print(f"DIAG volkswagen_in_html={'volkswagen' in home.lower()} body={body!r}", file=sys.stderr)
+        raise RuntimeError("Could not find Volkswagen MakeId on Row52 (see DIAG lines)")
     found = []
     for page in range(1, MAX_PAGES + 1):
         url = (f"{ROW52}/Search/?YMMorVin=YMM&Year=&ZipCode={ZIP}&Page={page}"
@@ -153,7 +168,7 @@ def main():
 
     vehicles = [v for v in vehicles if in_range(v["year"])]
     seen = load_seen()
-    first_run = seen is None
+    first_run = not seen          # missing or empty state file = first run
     seen = seen or set()
     new = [v for v in vehicles if v["id"] not in seen]
 
@@ -165,7 +180,8 @@ def main():
         for v in new:
             push(f"New VW: {v['title']}", v["yard"], v["url"])
 
-    save_seen(seen | {v["id"] for v in vehicles})
+    if vehicles:                  # never save state from a failed/empty run
+        save_seen(seen | {v["id"] for v in vehicles})
     print(f"{len(vehicles)} matching, {len(new)} new.")
     if errors:
         print("Errors:", *errors, sep="\n  ", file=sys.stderr)
