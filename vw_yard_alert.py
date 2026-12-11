@@ -136,14 +136,28 @@ def parse_row52(html):
         seen_ids.add(href)
         img = node.find("img", alt=VEH_RE)           # alt is the clean "2005 Volkswagen NEW JETTA"
         title = img["alt"].strip() if img else f"{m.group(1)} {MAKE} {m.group(2).strip()[:40]}"
-        yl = node.find("a", href=YARD_HREF_RE)       # link to the yard, if the card has one
-        yard = yl.get_text(" ", strip=True) if yl else ""
+        # Card text looks like: "Vehicle <title> <YARD> <date> <VIN> <YARD> <City, State ZIP> Row 5
+        # Added to yard <date> Favorite"
+        yard = loc = ""
+        ym = re.search(re.escape(title) + r"\s+(.+?)\s+[A-Z][a-z]{2}\s+\d{1,2},\s+\d{4}", text)
+        if ym:
+            yard = ym.group(1).strip()
+            lm = re.search(re.escape(yard) + r"\s+([^,]+,\s*[A-Za-z ]+?\s+\d{5})", text)
+            loc = lm.group(1).strip() if lm else ""
+        else:
+            yl = node.find("a", href=YARD_HREF_RE)   # fallback: a link to the yard
+            yard = yl.get_text(" ", strip=True) if yl else ""
+        rm = re.search(r"\bRow\s+(\S+)", text)
+        am = re.search(r"Added to yard\s+([A-Z][a-z]{2}\s+\d{1,2},\s+\d{4})", text)
         d = DIST_RE.search(text)
         out.append({
             "id": "row52:" + href,
             "year": int(m.group(1)),
             "title": title,
             "yard": yard or "yard not parsed",
+            "location": loc,
+            "row": rm.group(1) if rm else "",
+            "added": am.group(1) if am else "",
             "distance": f"{d.group(1)} mi" if d else "",
             "card": text[:300],
             "url": href if href.startswith("http") else ROW52 + href,
@@ -275,12 +289,17 @@ def write_site(vehicles):
     for yard, cars in sorted(yards.items(), key=lambda kv: (min(dist(c) for c in kv[1]), kv[0])):
         d = min(dist(c) for c in cars)
         sub = f" &middot; {d:g} mi" if d < 9999 else ""
+        loc = cars[0].get("location", "")
+        sub = (f" &middot; {escape(loc)}" if loc else "") + sub
         rows = []
         for c in sorted(cars, key=lambda c: c["year"]):
             new = ' <span class="new">NEW</span>' if first[c["id"]] == today else ""
             extra = f"<small>{escape(c['card'][:90])}</small>" if yard == "yard not parsed" else ""
+            info = " &middot; ".join(x for x in (
+                f"Row {escape(c['row'])}" if c.get("row") else "",
+                f"in yard since {escape(c['added'])}" if c.get("added") else f"Added {first[c['id']]}") if x)
             rows.append(f'<a class="car" href="{escape(c["url"])}"><b>{escape(c["title"])}</b>{new}'
-                        f'<small>Added {first[c["id"]]}</small>{extra}</a>')
+                        f'<small>{info}</small>{extra}</a>')
         blocks.append(f'<section><h2>{escape(yard)}<span>{sub}</span></h2>{"".join(rows)}</section>')
     body = "".join(blocks) or '<p class="empty">No matching cars right now.</p>'
     page = (PAGE.replace("__BODY__", body).replace("__COUNT__", str(len(vehicles)))
@@ -323,8 +342,14 @@ def main():
              "\n".join(f"{v['title']} - {v['yard']}" for v in new[:10]), new[0]["url"])
     else:
         for v in new:
-            where = v["yard"] + (f" ({v['distance']} away)" if v["distance"] else "")
-            push(f"New VW: {v['title']}", f"Yard: {where}", v["url"])
+            body = v["yard"]
+            if v["location"]:
+                body += f" ({v['location']})"
+            if v["row"]:
+                body += f", Row {v['row']}"
+            if v["distance"]:
+                body += f", {v['distance']} away"
+            push(f"New VW: {v['title']}", body, v["url"])
 
     if vehicles:                  # never save state from a failed/empty run
         save_seen(seen | {v["id"] for v in vehicles})
