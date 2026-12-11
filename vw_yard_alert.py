@@ -77,7 +77,7 @@ def row52_make_id(html):
 
 
 
-MAKE_ID = os.environ.get("ROW52_MAKE_ID", "")   # optional manual override, e.g. "123"
+MAKE_ID = os.environ.get("ROW52_MAKE_ID", "242")   # 242 seen on a VW listing page; "" = auto-discover
 MAKEID_RE = re.compile(r"MakeId=(\d+)", re.I)
 
 
@@ -101,6 +101,8 @@ def row52_discover_make_id(html):
         for text, h in links:
             if MAKE.lower() in text.lower():
                 return MAKEID_RE.search(h).group(1)
+        if links:   # "There are N more vehicles like this" link: same make as this VW listing
+            return MAKEID_RE.search(links[0][1]).group(1)
         print(f"DIAG vehicle page {href} MakeId links: {links[:6]}", file=sys.stderr)
         break
     return None
