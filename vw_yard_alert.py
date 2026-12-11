@@ -155,18 +155,27 @@ def source_row52(debug=False):
         print(f"DIAG title={title!r} selects={selects}", file=sys.stderr)
         print(f"DIAG vw_context={ctx!r}", file=sys.stderr)
         raise RuntimeError("Could not find Volkswagen MakeId on Row52 (see DIAG lines)")
-    found = []
-    for page in range(1, MAX_PAGES + 1):
-        url = (f"{ROW52}/Search/?YMMorVin=YMM&Year=&ZipCode={ZIP}&Page={page}"
+    def search(year, page):
+        url = (f"{ROW52}/Search/?YMMorVin=YMM&Year={year}&ZipCode={ZIP}&Page={page}"
                f"&ModelId=&MakeId={make_id}&LocationId=&IsVin=false&Distance={RADIUS_MI}")
         html = get(url).text
-        dump(f"row52_page{page}.html", html, debug)
-        rows = parse_row52(html)
-        if not rows:
-            if page == 1:
-                raise RuntimeError(f"Row52 search returned 0 vehicles (MakeId={make_id}, url={url})")
-            break
-        found += rows
+        dump(f"row52_{year or 'all'}_p{page}.html", html, debug)
+        return parse_row52(html)
+
+    if not search("", 1):   # sanity check: this MakeId must return Volkswagens
+        raise RuntimeError(f"Row52 search returned 0 vehicles for MakeId={make_id}")
+
+    found, counts = [], {}
+    for year in range(YEAR_MIN, YEAR_MAX + 1):
+        have = set()
+        for page in range(1, MAX_PAGES + 1):
+            rows = [r for r in search(year, page) if r["id"] not in have]
+            if not rows:      # empty page, or a repeat of the last page
+                break
+            have |= {r["id"] for r in rows}
+            found += rows
+        counts[year] = len(have)
+    print(f"row52 per-year counts: {counts}")
     return found
 
 
