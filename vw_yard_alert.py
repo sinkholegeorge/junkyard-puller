@@ -111,6 +111,10 @@ def row52_discover_make_id(html):
 VEH_RE = re.compile(r"\b(19\d{2})\s+" + MAKE + r"\s+([A-Za-z0-9 \-/]+)", re.I)
 
 
+YARD_HREF_RE = re.compile(r"/(yards?|locations?)\b", re.I)
+DIST_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:mi\b|miles?\b)", re.I)
+
+
 def parse_row52(html):
     soup = BeautifulSoup(html, "html.parser")
     out, seen_ids = [], set()
@@ -129,11 +133,18 @@ def parse_row52(html):
         if href in seen_ids:
             continue
         seen_ids.add(href)
+        img = node.find("img", alt=VEH_RE)           # alt is the clean "2005 Volkswagen NEW JETTA"
+        title = img["alt"].strip() if img else f"{m.group(1)} {MAKE} {m.group(2).strip()[:40]}"
+        yl = node.find("a", href=YARD_HREF_RE)       # link to the yard, if the card has one
+        yard = yl.get_text(" ", strip=True) if yl else ""
+        d = DIST_RE.search(text)
         out.append({
             "id": "row52:" + href,
             "year": int(m.group(1)),
-            "title": f"{m.group(1)} {MAKE} {m.group(2).strip()[:40]}",
-            "yard": text[:120],
+            "title": title,
+            "yard": yard or "yard not parsed",
+            "distance": f"{d.group(1)} mi" if d else "",
+            "card": text[:300],
             "url": href if href.startswith("http") else ROW52 + href,
         })
     return out
@@ -223,6 +234,8 @@ def main():
             errors.append(f"{name}: {e}")
 
     vehicles = [v for v in vehicles if in_range(v["year"])]
+    for v in vehicles:
+        print(f"FOUND {v['title']} | yard={v['yard']} | {v['distance']} | card={v['card']}")
     seen = load_seen()
     first_run = not seen          # missing or empty state file = first run
     seen = seen or set()
@@ -231,10 +244,12 @@ def main():
     if first_run:
         print(f"First run: recorded {len(new)} existing vehicles, no alerts sent.")
     elif len(new) > 5:
-        push(f"{len(new)} new VWs at yards", "\n".join(v["title"] for v in new[:10]), new[0]["url"])
+        push(f"{len(new)} new VWs at yards",
+             "\n".join(f"{v['title']} - {v['yard']}" for v in new[:10]), new[0]["url"])
     else:
         for v in new:
-            push(f"New VW: {v['title']}", v["yard"], v["url"])
+            where = v["yard"] + (f" ({v['distance']} away)" if v["distance"] else "")
+            push(f"New VW: {v['title']}", f"Yard: {where}", v["url"])
 
     if vehicles:                  # never save state from a failed/empty run
         save_seen(seen | {v["id"] for v in vehicles})
