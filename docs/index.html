@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>VW Yard Finder</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="VW Yards">
+<style>
+:root{--bg:#f4f4f2;--card:#fff;--fg:#1b1b1b;--mut:#6b6b6b;--acc:#1d6fd8;--line:#e2e2de}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1114;--card:#1a1d22;--fg:#ececec;--mut:#9aa0a8;--acc:#6aa6ff;--line:#2a2e35}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 -apple-system,system-ui,Segoe UI,Roboto,sans-serif;
+padding:env(safe-area-inset-top) 14px calc(env(safe-area-inset-bottom) + 24px)}
+header{padding:18px 2px 8px}h1{margin:0;font-size:22px}
+.meta{color:var(--mut);font-size:13px;margin-top:4px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;margin:12px 0;overflow:hidden}
+h2{margin:0;padding:12px 14px;font-size:16px;border-bottom:1px solid var(--line)}
+h2 span{color:var(--mut);font-weight:400;font-size:13px}
+a.car{display:block;padding:12px 14px;color:var(--fg);text-decoration:none;border-bottom:1px solid var(--line)}
+a.car:last-child{border-bottom:0}a.car b{color:var(--acc)}
+a.car small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+.new{background:#e8590c;color:#fff;font-size:11px;border-radius:6px;padding:1px 6px;margin-left:6px}
+.empty{color:var(--mut);text-align:center;padding:40px 0}
+</style></head><body>
+<header><h1>VW Yard Finder</h1>
+<div class="meta">1 car(s), 1979-1993, within 500 mi of Chicago &middot; updated <span id="u" data-t="2026-12-11T21:36:09.106871+00:00"></span></div></header>
+<section><h2>PICK-n-PULL Columbus<span> &middot; Columbus, Ohio 43207</span></h2><a class="car" href="https://row52.com/Vehicle/Index/WV2KC070XPH003829"><b>1993 Volkswagen Eurovan</b> <span class="new">NEW</span><small>Row 5 &middot; in yard since Aug 28, 2026</small></a></section>
+<script>var e=document.getElementById('u');e.textContent=new Date(e.dataset.t).toLocaleString([], {dateStyle:'medium',timeStyle:'short'});</script>
+</body></html>
