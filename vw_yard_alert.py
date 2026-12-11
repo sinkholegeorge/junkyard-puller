@@ -74,13 +74,7 @@ def row52_make_id(html):
         if m:
             return m.group(1)
 
-    # 4. loose guess: a number near the word Volkswagen (verify it!)
-    m = re.search(r'(\d{1,4})\W{1,40}Volkswagen|Volkswagen\W{1,40}(\d{1,4})', html, re.I)
-    if m:
-        guess = m.group(1) or m.group(2)
-        print(f"WARN MakeId from loose match: {guess} (unverified)", file=sys.stderr)
-        return guess
-    return None
+
 
 
 VEH_RE = re.compile(r"\b(19\d{2})\s+" + MAKE + r"\s+([A-Za-z0-9 \-/]+)", re.I)
@@ -138,6 +132,8 @@ def source_row52(debug=False):
         dump(f"row52_page{page}.html", html, debug)
         rows = parse_row52(html)
         if not rows:
+            if page == 1:
+                raise RuntimeError(f"Row52 search returned 0 vehicles (MakeId={make_id}, url={url})")
             break
         found += rows
     return found
