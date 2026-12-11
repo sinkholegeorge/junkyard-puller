@@ -77,6 +77,35 @@ def row52_make_id(html):
 
 
 
+MAKE_ID = os.environ.get("ROW52_MAKE_ID", "")   # optional manual override, e.g. "123"
+MAKEID_RE = re.compile(r"MakeId=(\d+)", re.I)
+
+
+def row52_discover_make_id(html):
+    """Fallback: the search page has no make list, so open a Volkswagen listing
+    from it and read the MakeId out of that vehicle page's links."""
+    soup = BeautifulSoup(html, "html.parser")
+    for a in soup.find_all("a", href=MAKEID_RE):          # a) links on this page
+        ctx = a.get_text(" ", strip=True) + " " + (a.parent.get_text(" ", strip=True) if a.parent else "")
+        if MAKE.lower() in ctx.lower():
+            return MAKEID_RE.search(a["href"]).group(1)
+    for img in soup.find_all("img", alt=re.compile(MAKE, re.I)):   # b) a VW listing page
+        a = img.find_parent("a", href=re.compile(r"/Vehicle", re.I))
+        if not a:
+            continue
+        href = a["href"]
+        page = get(href if href.startswith("http") else ROW52 + href).text
+        psoup = BeautifulSoup(page, "html.parser")
+        links = [(l.get_text(" ", strip=True)[:30], l["href"][:120])
+                 for l in psoup.find_all("a", href=MAKEID_RE)]
+        for text, h in links:
+            if MAKE.lower() in text.lower():
+                return MAKEID_RE.search(h).group(1)
+        print(f"DIAG vehicle page {href} MakeId links: {links[:6]}", file=sys.stderr)
+        break
+    return None
+
+
 VEH_RE = re.compile(r"\b(19\d{2})\s+" + MAKE + r"\s+([A-Za-z0-9 \-/]+)", re.I)
 
 
@@ -112,7 +141,7 @@ def source_row52(debug=False):
     r = get(f"{ROW52}/Search/")
     home = r.text
     dump("row52_search_home.html", home, debug)
-    make_id = row52_make_id(home)
+    make_id = MAKE_ID or row52_make_id(home) or row52_discover_make_id(home)
     if not make_id:
         soup = BeautifulSoup(home, "html.parser")
         title = soup.title.get_text(strip=True) if soup.title else "(no title)"
