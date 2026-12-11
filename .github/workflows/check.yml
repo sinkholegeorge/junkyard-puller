@@ -27,5 +27,5 @@ jobs:
         run: |
           git config user.name "yard-bot"
           git config user.email "yard-bot@users.noreply.github.com"
-          git add seen.json || true
+          git add seen.json docs || true
           git diff --cached --quiet || (git commit -m "update seen list" && git push)
