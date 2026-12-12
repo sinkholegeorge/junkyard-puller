@@ -1,7 +1,12 @@
 {
- "updated": "2026-12-12T01:09:33.099030+00:00",
+ "updated": "2026-12-12T02:48:07.815520+00:00",
  "first_seen": {
-  "row52:/Vehicle/Index/WV2KC070XPH003829": "2026-12-11"
+  "row52:/Vehicle/Index/WV2KC070XPH003829": "2026-12-11",
+  "sw:/vehicles/931776/": "2026-12-12",
+  "sw:/vehicles/931775/": "2026-12-12",
+  "sw:/vehicles/832691/": "2026-12-12",
+  "sw:/vehicles/805514/": "2026-12-12",
+  "sw:/vehicles/700004/": "2026-12-12"
  },
  "vehicles": [
   {
@@ -15,6 +20,71 @@
    "distance": "",
    "card": "Vehicle 1993 Volkswagen Eurovan PICK-n-PULL Columbus Aug 28, 2026 WV2KC070XPH003829 PICK-n-PULL Columbus Columbus, Ohio 43207 Row 5 Added to yard Aug 28, 2026 Favorite",
    "url": "https://row52.com/Vehicle/Index/WV2KC070XPH003829"
+  },
+  {
+   "id": "sw:/vehicles/931776/",
+   "vin": "",
+   "year": 1984,
+   "title": "1984 Volkswagen Vanagon",
+   "yard": "Pick Your Part - Fort Wayne",
+   "location": "IN",
+   "row": "",
+   "added": "",
+   "distance": "",
+   "card": "1984 Volkswagen Vanagon Pick Your Part - Fort Wayne IN Import-35-28 28 days",
+   "url": "https://salvagewatch.com/vehicles/931776/"
+  },
+  {
+   "id": "sw:/vehicles/931775/",
+   "vin": "",
+   "year": 1985,
+   "title": "1985 Volkswagen Vanagon",
+   "yard": "Pick Your Part - Fort Wayne",
+   "location": "IN",
+   "row": "",
+   "added": "",
+   "distance": "",
+   "card": "1985 Volkswagen Vanagon Pick Your Part - Fort Wayne IN Import-35-27 28 days",
+   "url": "https://salvagewatch.com/vehicles/931775/"
+  },
+  {
+   "id": "sw:/vehicles/832691/",
+   "vin": "",
+   "year": 1987,
+   "title": "1987 Volkswagen Jetta",
+   "yard": "Pick Your Part - Nashville",
+   "location": "TN",
+   "row": "",
+   "added": "",
+   "distance": "",
+   "card": "1987 Volkswagen Jetta Pick Your Part - Nashville TN Left-L41-5 63 days",
+   "url": "https://salvagewatch.com/vehicles/832691/"
+  },
+  {
+   "id": "sw:/vehicles/805514/",
+   "vin": "",
+   "year": 1979,
+   "title": "1979 Volkswagen Rabbit",
+   "yard": "Pick Your Part - Wayland",
+   "location": "MI",
+   "row": "",
+   "added": "",
+   "distance": "",
+   "card": "1979 Volkswagen Rabbit Pick Your Part - Wayland MI Domestic-23-11 71 days",
+   "url": "https://salvagewatch.com/vehicles/805514/"
+  },
+  {
+   "id": "sw:/vehicles/700004/",
+   "vin": "",
+   "year": 1993,
+   "title": "1993 Volkswagen EuroVan",
+   "yard": "Pick-n-Pull - Columbus",
+   "location": "OH",
+   "row": "",
+   "added": "",
+   "distance": "",
+   "card": "1993 Volkswagen EuroVan Pick-n-Pull - Columbus OH 5 106 days",
+   "url": "https://salvagewatch.com/vehicles/700004/"
   }
  ]
 }
