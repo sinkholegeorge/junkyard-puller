@@ -13,7 +13,7 @@ Setup:
 Sources are pluggable: add a function to SOURCES that returns a list of
 dicts with keys: id, year, title, yard, url.
 """
-import argparse, datetime, json, os, re, sys
+import argparse, datetime, json, os, re, sys, time
 from html import escape
 from pathlib import Path
 
@@ -205,7 +205,130 @@ def source_row52(debug=False):
     return found
 
 
-SOURCES = {"row52": source_row52}
+# ------------------------------------------------- SalvageWatch (non-Row52 yards)
+# SalvageWatch aggregates Pick Your Part (LKQ) and other self-service yards that
+# Row52 does not carry, e.g. Chicago (North Ave / St Louis Ave), Dixmoor, Rockford.
+# It only exposes a state per car, so "within 500 miles" is approximated by a
+# state allowlist. Edge states (TN, NE, PA, WV, KS) can include yards just past 500.
+SW = "https://salvagewatch.com"
+SW_STATES = {"IL", "IN", "WI", "MI", "OH", "IA", "MN", "MO", "KY",
+             "TN", "NE", "PA", "WV", "KS"}
+SW_MAX_PAGES = 60
+VIN_RE = re.compile(r"\b[A-HJ-NPR-Z0-9]{17}\b", re.I)
+YEAR_TITLE_RE = re.compile(r"^(19\d{2})\s+" + MAKE + r"\b", re.I)
+
+
+def sw_search_params(html):
+    """Read the search form so we don't hard-code SalvageWatch's field names."""
+    soup = BeautifulSoup(html, "html.parser")
+    for form in soup.find_all("form"):
+        make_sel = None
+        for sel in form.find_all("select"):
+            if any(re.match(r"volkswagen\s*\(", o.get_text(strip=True), re.I)
+                   for o in sel.find_all("option")):
+                make_sel = sel
+                break
+        if not make_sel:
+            continue
+        params = {i["name"]: i.get("value", "") for i in form.find_all("input", type="hidden")
+                  if i.get("name")}
+        opt = next(o for o in make_sel.find_all("option")
+                   if re.match(r"volkswagen\s*\(", o.get_text(strip=True), re.I))
+        params[make_sel["name"]] = opt.get("value") or "Volkswagen"
+        year_sels = [s_ for s_ in form.find_all("select")
+                     if any(o.get_text(strip=True) == "1979" for o in s_.find_all("option"))
+                     and s_.get("name")]
+        if len(year_sels) >= 2:
+            lo, hi = year_sels[0], year_sels[1]
+            for s_ in year_sels:
+                n = s_["name"].lower()
+                if re.search(r"(from|min|start|gte)", n):
+                    lo = s_
+                elif re.search(r"(to|max|end|lte)", n):
+                    hi = s_
+            params[lo["name"]] = str(YEAR_MIN)
+            params[hi["name"]] = str(YEAR_MAX)
+        action = form.get("action") or "/search/"
+        return (action if action.startswith("http") else SW + action), params
+    return None, None
+
+
+def parse_salvagewatch(html):
+    soup = BeautifulSoup(html, "html.parser")
+    out = []
+    for table in soup.find_all("table"):
+        heads = [th.get_text(" ", strip=True).lower() for th in table.find_all("th")]
+        if "vehicle" not in heads or "yard" not in heads:
+            continue
+        col = {h: i for i, h in enumerate(heads)}
+        for tr in table.find_all("tr"):
+            tds = tr.find_all("td")
+            if len(tds) < len(heads):
+                continue
+            link = next((a for a in tds[col["vehicle"]].find_all("a", href=re.compile(r"/vehicles/\d+"))
+                         if a.get_text(strip=True)), None)
+            if not link:
+                continue
+            title = link.get_text(" ", strip=True)
+            m = YEAR_TITLE_RE.match(title)
+            if not m:
+                continue
+            yard_a = tds[col["yard"]].find("a")
+            yard = (yard_a.get_text(" ", strip=True) if yard_a else tds[col["yard"]].get_text(" ", strip=True))
+            state = tds[col["location"]].get_text(strip=True) if "location" in col else ""
+            row_txt = tds[col["row"]].get_text(" ", strip=True) if "row" in col else ""
+            vin = VIN_RE.search(row_txt)
+            on_lot = tds[col["on lot"]].get_text(" ", strip=True) if "on lot" in col else ""
+            href = link["href"].split("?")[0]
+            out.append({
+                "id": "sw:" + href,
+                "vin": vin.group(0).upper() if vin else "",
+                "year": int(m.group(1)),
+                "title": title,
+                "yard": yard or "yard not parsed",
+                "location": state,
+                "row": "",
+                "added": "",
+                "distance": "",
+                "card": f"{title} {yard} {state} {row_txt} {on_lot}"[:300],
+                "url": href if href.startswith("http") else SW + href,
+            })
+    return out
+
+
+def source_salvagewatch(debug=False):
+    """Non-fatal on purpose: if SalvageWatch changes or blocks us, Row52 still works."""
+    try:
+        r = get(f"{SW}/search/")
+        dump("sw_search_home.html", r.text, debug)
+        action, params = sw_search_params(r.text)
+        if not action:
+            raise RuntimeError("could not find the Volkswagen make filter on the search form")
+        found, have, url, page = [], set(), None, 1
+        while page <= SW_MAX_PAGES:
+            html = (get(url) if url else get(action, params=params)).text
+            dump(f"sw_p{page}.html", html, debug)
+            rows = [v for v in parse_salvagewatch(html) if v["id"] not in have]
+            if not rows and page == 1:
+                raise RuntimeError("search returned 0 parsable rows (layout changed or filter ignored)")
+            have |= {v["id"] for v in rows}
+            found += rows
+            nxt = BeautifulSoup(html, "html.parser").find("a", string=re.compile(r"next page", re.I))
+            if not nxt or not rows:
+                break
+            href = nxt["href"].split("#")[0]
+            url = href if href.startswith("http") else SW + href
+            page += 1
+            time.sleep(1)
+        keep = [v for v in found if v["location"].upper() in SW_STATES and in_range(v["year"])]
+        print(f"salvagewatch: {len(found)} VWs parsed, {len(keep)} in nearby states/years")
+        return keep
+    except Exception as e:
+        print(f"WARN salvagewatch skipped: {e}", file=sys.stderr)
+        return []
+
+
+SOURCES = {"row52": source_row52, "salvagewatch": source_salvagewatch}
 
 
 # ---------------------------------------------------------------- state + push
@@ -328,6 +451,8 @@ def main():
             errors.append(f"{name}: {e}")
 
     vehicles = [v for v in vehicles if in_range(v["year"])]
+    row52_vins = {v["id"].rsplit("/", 1)[-1].upper() for v in vehicles if v["id"].startswith("row52:")}
+    vehicles = [v for v in vehicles if not (v["id"].startswith("sw:") and v.get("vin") in row52_vins)]
     for v in vehicles:
         print(f"FOUND {v['title']} | yard={v['yard']} | {v['distance']} | card={v['card']}")
     seen = load_seen()
