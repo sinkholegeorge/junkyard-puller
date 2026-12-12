@@ -342,11 +342,26 @@ AR_JSON_RE = re.compile(r'"year"\s*:\s*"?(19\d{2})"?[^{}]{0,300}?"make"\s*:\s*"(
                         r'[^{}]{0,300}?"model"\s*:\s*"([^"]+)"', re.I | re.S)
 
 
+def ar_get(url, referer, tries=3):
+    """Polite fetch for AutoRecycler: send the yard site as Referer (as the embed does in a
+    browser) and back off on 429 instead of hammering. Gives up after `tries`."""
+    h = {**HEADERS, "Referer": referer, "Accept": "text/html,application/xhtml+xml"}
+    for i in range(1, tries + 1):
+        r = requests.get(url, headers=h, timeout=30, params={"embed": 1})
+        if r.status_code != 429:
+            r.raise_for_status()
+            return r
+        wait = min(int(r.headers.get("Retry-After", 0) or 0) or 20 * i, 60)
+        print(f"autorecycler 429 (try {i}/{tries}), waiting {wait}s", file=sys.stderr)
+        time.sleep(wait)
+    r.raise_for_status()
+
+
 def source_autorecycler(debug=False):
     out = []
     for slug, (name, loc, page_url) in AR_YARDS.items():
         try:
-            r = get(f"{AR}/inventory/{slug}", params={"embed": 1})
+            r = ar_get(f"{AR}/inventory/{slug}", page_url)
             html = r.text
             dump(f"ar_{slug}.html", html, debug)
             soup = BeautifulSoup(html, "html.parser")
