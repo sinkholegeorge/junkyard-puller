@@ -328,7 +328,59 @@ def source_salvagewatch(debug=False):
         return []
 
 
-SOURCES = {"row52": source_row52, "salvagewatch": source_salvagewatch}
+# ------------------------------------------------- AutoRecycler.io (independent yards)
+# Ryan's Pick-a-Part (Detroit) serves its inventory through an embedded AutoRecycler.io
+# page. Other independent yards use the same platform: add their slug below.
+# Best-effort and non-fatal. If nothing parses, DIAG lines are printed to the log.
+AR = "https://app.autorecycler.io"
+AR_YARDS = {   # slug: (yard name, "City, ST", public inventory page)
+    "ryans-pick-a-part-detroit": ("Ryan's Pick-a-Part", "Detroit, MI",
+                                  "https://www.ryanspickapart.com/Home/Inventory"),
+}
+AR_TEXT_RE = re.compile(r"\b(19\d{2})\s+(?:Volkswagen|VW)\s+([A-Za-z0-9][A-Za-z0-9 \-/]{0,30})", re.I)
+AR_JSON_RE = re.compile(r'"year"\s*:\s*"?(19\d{2})"?[^{}]{0,300}?"make"\s*:\s*"(?:Volkswagen|VW)"'
+                        r'[^{}]{0,300}?"model"\s*:\s*"([^"]+)"', re.I | re.S)
+
+
+def source_autorecycler(debug=False):
+    out = []
+    for slug, (name, loc, page_url) in AR_YARDS.items():
+        try:
+            r = get(f"{AR}/inventory/{slug}", params={"embed": 1})
+            html = r.text
+            dump(f"ar_{slug}.html", html, debug)
+            soup = BeautifulSoup(html, "html.parser")
+            text = soup.get_text(" ", strip=True)
+            hits = [(m.group(1), m.group(2).strip(), m.start(), text) for m in AR_TEXT_RE.finditer(text)]
+            if not hits:
+                hits = [(m.group(1), m.group(2).strip(), m.start(), html) for m in AR_JSON_RE.finditer(html)]
+            count = {}
+            for year, model, pos, blob in hits:
+                model = re.split(r"\s+(?:[A-HJ-NPR-Z0-9]{17}\b|Row\b)", model, flags=re.I)[0]
+                title = f"{year} Volkswagen {model[:40]}"
+                vin = VIN_RE.search(blob[pos: pos + 200])
+                n = count[title] = count.get(title, 0) + 1
+                out.append({
+                    "id": f"ar:{slug}:" + (vin.group(0).upper() if vin else f"{title}:{n}"),
+                    "year": int(year), "title": title, "yard": name, "location": loc,
+                    "row": "", "added": "", "distance": "",
+                    "card": blob[max(0, pos - 20): pos + 120],
+                    "url": page_url,
+                })
+            if not hits:
+                srcs = [s_["src"] for s_ in soup.find_all("script", src=True)][:8]
+                apis = sorted(set(re.findall(r"https?://[^\"' <>]*(?:api|graphql|inventory)[^\"' <>]*", html, re.I)))[:8]
+                print(f"DIAG autorecycler {slug}: status={r.status_code} bytes={len(html)} "
+                      f"title={(soup.title.get_text(strip=True) if soup.title else '')!r}", file=sys.stderr)
+                print(f"DIAG scripts={srcs} apis={apis} text={text[:300]!r}", file=sys.stderr)
+        except Exception as e:
+            print(f"WARN autorecycler {slug} skipped: {e}", file=sys.stderr)
+    print(f"autorecycler: {len(out)} VWs found")
+    return [v for v in out if in_range(v["year"])]
+
+
+SOURCES = {"row52": source_row52, "salvagewatch": source_salvagewatch,
+           "autorecycler": source_autorecycler}
 
 
 # ---------------------------------------------------------------- state + push
