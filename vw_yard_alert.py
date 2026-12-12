@@ -342,7 +342,7 @@ AR_JSON_RE = re.compile(r'"year"\s*:\s*"?(19\d{2})"?[^{}]{0,300}?"make"\s*:\s*"(
                         r'[^{}]{0,300}?"model"\s*:\s*"([^"]+)"', re.I | re.S)
 
 
-def ar_get(url, referer, tries=3):
+def ar_get(url, referer, tries=1):
     """Polite fetch for AutoRecycler: send the yard site as Referer (as the embed does in a
     browser) and back off on 429 instead of hammering. Gives up after `tries`."""
     h = {**HEADERS, "Referer": referer, "Accept": "text/html,application/xhtml+xml"}
