@@ -1,7 +1,6 @@
 {
- "updated": "2026-12-15T17:14:51.293816+00:00",
+ "updated": "2026-12-15T20:58:57.715847+00:00",
  "first_seen": {
-  "row52:/Vehicle/Index/WV2KC070XPH003829": "2026-12-11",
   "sw:/vehicles/931776/": "2026-12-12",
   "sw:/vehicles/931775/": "2026-12-12",
   "sw:/vehicles/832691/": "2026-12-12",
@@ -9,18 +8,6 @@
   "sw:/vehicles/700004/": "2026-12-12"
  },
  "vehicles": [
-  {
-   "id": "row52:/Vehicle/Index/WV2KC070XPH003829",
-   "year": 1993,
-   "title": "1993 Volkswagen Eurovan",
-   "yard": "PICK-n-PULL Columbus",
-   "location": "Columbus, Ohio 43207",
-   "row": "5",
-   "added": "Aug 28, 2026",
-   "distance": "",
-   "card": "Vehicle 1993 Volkswagen Eurovan PICK-n-PULL Columbus Aug 28, 2026 WV2KC070XPH003829 PICK-n-PULL Columbus Columbus, Ohio 43207 Row 5 Added to yard Aug 28, 2026 Favorite",
-   "url": "https://row52.com/Vehicle/Index/WV2KC070XPH003829"
-  },
   {
    "id": "sw:/vehicles/931776/",
    "vin": "",
