@@ -1,6 +1,7 @@
 {
- "updated": "2026-12-16T12:40:33.522637+00:00",
+ "updated": "2026-12-16T16:27:42.141018+00:00",
  "first_seen": {
+  "sw:/vehicles/1020196/": "2026-12-16",
   "sw:/vehicles/931776/": "2026-12-12",
   "sw:/vehicles/931775/": "2026-12-12",
   "sw:/vehicles/832691/": "2026-12-12",
@@ -8,6 +9,19 @@
   "sw:/vehicles/700004/": "2026-12-12"
  },
  "vehicles": [
+  {
+   "id": "sw:/vehicles/1020196/",
+   "vin": "",
+   "year": 1990,
+   "title": "1990 Volkswagen Golf",
+   "yard": "Pick Your Part - Dixmoor",
+   "location": "IL",
+   "row": "",
+   "added": "",
+   "distance": "",
+   "card": "1990 Volkswagen Golf Pick Your Part - Dixmoor IL Import-20-26 New today",
+   "url": "https://salvagewatch.com/vehicles/1020196/"
+  },
   {
    "id": "sw:/vehicles/931776/",
    "vin": "",
