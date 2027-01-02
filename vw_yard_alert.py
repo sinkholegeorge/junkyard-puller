@@ -189,6 +189,10 @@ def source_row52(debug=False):
         return parse_row52(html)
 
     if not search("", 1):   # sanity check: this MakeId must return Volkswagens
+        r = get(f"{ROW52}/Search/?YMMorVin=YMM&Year=&ZipCode={ZIP}&Page=1&ModelId=&MakeId={make_id}&LocationId=&IsVin=false&Distance={RADIUS_MI}")
+        t = BeautifulSoup(r.text, "html.parser").get_text(" ", strip=True)
+        i = max(t.find("Vehicle Search"), 0)
+        print(f"DIAG status={r.status_code} bytes={len(r.text)} text={t[i:i+600]!r}")
         raise RuntimeError(f"Row52 search returned 0 vehicles for MakeId={make_id}")
 
     found, counts = [], {}
@@ -545,14 +549,14 @@ def main():
 
     if vehicles:                  # never save state from a failed/empty run
         save_seen(seen | {v["id"] for v in vehicles})
-    if not errors:                # don't wipe the page after a failed run
+    if vehicles or not errors:    # don't wipe the page after a failed run
         write_site(vehicles)
     print(f"{len(vehicles)} matching, {len(new)} new.")
     if errors:
         print("Errors:", *errors, sep="\n  ", file=sys.stderr)
         if not vehicles:
             push("Junkyard alert is broken", "; ".join(errors)[:200])
-            sys.exit(1)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
