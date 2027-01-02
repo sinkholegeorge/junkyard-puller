@@ -109,7 +109,7 @@ def row52_discover_make_id(html):
     return None
 
 
-VEH_RE = re.compile(r"\b(19\d{2})\s+" + MAKE + r"\s+([A-Za-z0-9 \-/]+)", re.I)
+VEH_RE = re.compile(r"\b((?:19|20)\d{2})\s+" + MAKE + r"\s+([A-Za-z0-9 \-/]+)", re.I)
 
 
 YARD_HREF_RE = re.compile(r"/(yards?|locations?)\b", re.I)
@@ -189,10 +189,6 @@ def source_row52(debug=False):
         return parse_row52(html)
 
     if not search("", 1):   # sanity check: this MakeId must return Volkswagens
-        r = get(f"{ROW52}/Search/?YMMorVin=YMM&Year=&ZipCode={ZIP}&Page=1&ModelId=&MakeId={make_id}&LocationId=&IsVin=false&Distance={RADIUS_MI}")
-        t = BeautifulSoup(r.text, "html.parser").get_text(" ", strip=True)
-        i = max(t.find("Vehicle Search"), 0)
-        print(f"DIAG status={r.status_code} bytes={len(r.text)} text={t[i:i+600]!r}")
         raise RuntimeError(f"Row52 search returned 0 vehicles for MakeId={make_id}")
 
     found, counts = [], {}
